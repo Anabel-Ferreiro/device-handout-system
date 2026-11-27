@@ -1,3 +1,5 @@
+// Owner: Anabel
+
 "use strict";
 
 const STORAGE_KEY = "kindred-community-prototype-v1";
@@ -286,73 +288,6 @@ function renderOverview() {
     </section>`;
 }
 
-function renderDonorOverview() {
-  const donor = previewDonor();
-  const donations = donor ? state.devices.filter((device) => device.donorId === donor.id).sort((a, b) => b.createdAt - a.createdAt) : [];
-  const inReview = donations.filter((device) => device.status === "pending").length;
-  const inProgress = donations.filter((device) => ["wiping", "ready", "matched", "assigned"].includes(device.status)).length;
-  const provided = donations.filter((device) => device.status === "provided").length;
-  const rows = donations.length ? donations.map((device) => `<tr>
-    <td><span class="primary-cell">${escapeHtml(deviceLabel(device))}<span class="secondary-cell">${escapeHtml(device.condition)} condition</span></span></td>
-    <td>${statusBadge(device.status)}</td>
-    <td>${device.status === "provided" ? "Device provided" : device.status === "rejected" ? "Contact us if you have questions" : "We’ll update you as your donation progresses."}</td>
-  </tr>`).join("") : `<tr><td colspan="3"><div class="empty-state"><strong>No donations on your profile yet</strong>Use the button above to donate a device.</div></td></tr>`;
-  return `<div class="page-heading"><div><p class="heading-kicker">Your community contributions</p><h1>${donor ? `Welcome, ${escapeHtml(donor.name)}.` : "Donor overview"}</h1><p class="heading-description">Follow the progress of devices you’ve donated.</p></div><div class="heading-actions"><button class="button button-primary" data-action="new-device"><span aria-hidden="true">＋</span> Donate a device</button></div></div>
-    ${roleNotice()}
-    <div class="metric-grid">
-      <article class="metric-card"><div class="metric-top"><span>Your donations</span><span class="metric-icon" aria-hidden="true">▣</span></div><div class="metric-value">${donations.length}</div><div class="metric-note">Devices on your donor profile</div></article>
-      <article class="metric-card"><div class="metric-top"><span>In review</span><span class="metric-icon gold" aria-hidden="true">◷</span></div><div class="metric-value">${inReview}</div><div class="metric-note">Waiting for admin review</div></article>
-      <article class="metric-card"><div class="metric-top"><span>In progress</span><span class="metric-icon" aria-hidden="true">↗</span></div><div class="metric-value">${inProgress}</div><div class="metric-note">Being prepared or matched</div></article>
-      <article class="metric-card"><div class="metric-top"><span>Provided to students</span><span class="metric-icon gold" aria-hidden="true">♡</span></div><div class="metric-value">${provided}</div><div class="metric-note">Your impact in the community</div></article>
-    </div>
-    <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Your donated devices</h2><p class="panel-subtitle">Track each device from review to delivery.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>DEVICE</th><th>STATUS</th><th>UPDATE</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
-}
-
-function renderVolunteerOverview() {
-  const volunteer = previewVolunteer();
-  const deliveries = volunteer ? state.devices.filter((device) => device.volunteerId === volunteer.id) : [];
-  const assigned = deliveries.filter((device) => device.status === "assigned");
-  const delivered = deliveries.filter((device) => device.status === "provided");
-  const nextDelivery = assigned[0];
-  const student = nextDelivery ? studentFor(nextDelivery) : null;
-  return `<div class="page-heading"><div><p class="heading-kicker">Your community deliveries</p><h1>${volunteer ? `Welcome, ${escapeHtml(volunteer.name)}.` : "Volunteer overview"}</h1><p class="heading-description">See what’s on your route and the impact you’ve made.</p></div><div class="heading-actions"><button class="button button-primary" data-page-link="devices">View my deliveries <span aria-hidden="true">→</span></button></div></div>
-    ${roleNotice()}
-    <div class="metric-grid">
-      <article class="metric-card"><div class="metric-top"><span>Deliveries to make</span><span class="metric-icon gold" aria-hidden="true">⌖</span></div><div class="metric-value">${assigned.length}</div><div class="metric-note">Assigned to your volunteer profile</div></article>
-      <article class="metric-card"><div class="metric-top"><span>Students reached</span><span class="metric-icon" aria-hidden="true">♙</span></div><div class="metric-value">${delivered.length}</div><div class="metric-note">Your completed device handoffs</div></article>
-    </div>
-    ${nextDelivery ? `<section class="panel"><div class="panel-header"><div><h2 class="panel-title">Up next</h2><p class="panel-subtitle">Your assigned device and student handoff.</p></div>${statusBadge(nextDelivery.status)}</div><div class="delivery-details"><div><span class="delivery-label">DEVICE</span><strong>${escapeHtml(deviceLabel(nextDelivery))}</strong><span>${escapeHtml(nextDelivery.condition)} condition</span></div><div><span class="delivery-label">DELIVER TO</span><strong>${escapeHtml(student?.name || "Student not found")}</strong><span>${escapeHtml(student?.address || "Address unavailable")}</span></div></div></section>`
-      : `<section class="panel"><div class="empty-state"><strong>No active deliveries</strong>When an admin assigns a device to you, the student and delivery details will appear here.</div></section>`}`;
-}
-
-function renderExecutiveOverview() {
-  const counts = state.devices.reduce((totals, device) => {
-    totals[device.status] = (totals[device.status] || 0) + 1;
-    return totals;
-  }, {});
-  const delivered = counts.provided || 0;
-  const ready = counts.ready || 0;
-  const pending = counts.pending || 0;
-  const preparing = state.devices.filter((device) => ["wiping", "matched", "assigned"].includes(device.status)).length;
-  const statuses = [
-    ["Pending admin review", pending],
-    ["Wipe and preparation", counts.wiping || 0],
-    ["Ready for student match", ready],
-    ["Matched or delivery assigned", (counts.matched || 0) + (counts.assigned || 0)],
-    ["Provided to students", delivered],
-  ];
-  const rows = statuses.map(([label, count]) => `<tr><td><span class="primary-cell">${label}</span></td><td>${count}</td></tr>`).join("");
-  return `<div class="page-heading"><div><p class="heading-kicker">Program reporting</p><h1>Community impact</h1><p class="heading-description">A read-only overview of device distribution and student access.</p></div></div>
-    ${roleNotice()}
-    <div class="metric-grid">
-      <article class="metric-card"><div class="metric-top"><span>Total devices</span><span class="metric-icon" aria-hidden="true">▣</span></div><div class="metric-value">${state.devices.length}</div><div class="metric-note">In the community program</div></article>
-      <article class="metric-card"><div class="metric-top"><span>Students reached</span><span class="metric-icon gold" aria-hidden="true">♙</span></div><div class="metric-value">${delivered}</div><div class="metric-note">Devices marked as provided</div></article>
-      <article class="metric-card"><div class="metric-top"><span>Devices ready</span><span class="metric-icon" aria-hidden="true">✓</span></div><div class="metric-value">${ready}</div><div class="metric-note">Ready for a local student match</div></article>
-      <article class="metric-card"><div class="metric-top"><span>Being prepared</span><span class="metric-icon gold" aria-hidden="true">↗</span></div><div class="metric-value">${preparing}</div><div class="metric-note">Progressing through the workflow</div></article>
-    </div>
-    <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Distribution pipeline</h2><p class="panel-subtitle">Aggregate program status. Personal student and member details are not shown.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>PROGRAM STAGE</th><th>DEVICES</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
-}
-
 function renderStudentOverview() {
   const student = previewStudent();
   const device = student?.deviceId ? state.devices.find((item) => item.id === student.deviceId) : null;
@@ -364,23 +299,6 @@ function renderStudentOverview() {
     </div>
     <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Your student record</h2><p class="panel-subtitle">Only your own profile is shown in this student preview.</p></div>${statusBadge(student.verified ? "verified" : "unverified")}</div><div class="delivery-details student-profile-details"><div><span class="delivery-label">STUDENT</span><strong>${escapeHtml(student.name)}</strong><span>${escapeHtml(student.studentId)}</span></div><div><span class="delivery-label">YOUR DEVICE</span><strong>${device ? escapeHtml(deviceLabel(device)) : "No device assigned yet"}</strong><span>${device ? escapeHtml(statusLabel(device.status)) : "You'll see it here when matched"}</span></div></div></section>`
       : `<section class="panel"><div class="empty-state"><strong>Student preview profile unavailable</strong>Ask an admin to set up a student profile for this demo.</div></section>`}`;
-}
-
-function renderRegistrationQueue() {
-  const pending = [...state.registrations].filter((registration) => registration.status === "pending");
-  const rows = pending.length ? pending.map((registration) => `
-    <div class="activity-item">
-      <span class="activity-marker" aria-hidden="true">${registration.role === "student" ? "♙" : registration.role === "donor" ? "♡" : "♧"}</span>
-      <div class="activity-copy">
-        <p><strong>${escapeHtml(registration.name)}</strong> registered as a ${escapeHtml(registration.role)}${registration.role === "student" ? ` · student ID ${escapeHtml(registration.studentId)}` : ""}</p>
-        <div class="activity-time">${escapeHtml(registration.phone)} · ${escapeHtml(registration.email)} · ${escapeHtml(addressZip(registration.address) || "ZIP missing")}</div>
-      </div>
-      <div class="table-action">
-        <button class="button button-primary button-small" data-action="approve-registration" data-id="${registration.id}">Approve</button>
-        <button class="button button-danger button-small" data-action="reject-registration" data-id="${registration.id}">Reject</button>
-      </div>
-    </div>`).join("") : `<div class="empty-state">No registrations are waiting for review.</div>`;
-  return `<section class="panel section-spacer"><div class="panel-header"><div><h2 class="panel-title">New member registrations</h2><p class="panel-subtitle">Admin approval is required before a registration becomes an active profile</p></div><span class="badge badge-pending">${pending.length} pending</span></div><div class="activity-list">${rows}</div></section>`;
 }
 
 function filtered(items, searchFields) {
@@ -477,58 +395,6 @@ function renderDevices() {
   ${volunteerDeliverySection}
   ${state.role === "volunteer" ? "" : `<div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input type="search" id="search-input" placeholder="Search devices, donors, students…" value="${escapeHtml(searchTerm)}" aria-label="Search devices" /></label><span class="helper-text">${devices.length} of ${state.devices.length} devices</span></div>`}
   ${inventoryTable}`;
-}
-
-function renderStudents() {
-  const allStudents = [...state.students];
-  const scopedStudents = state.role === "student"
-    ? allStudents.filter((item) => item.id === previewStudent()?.id)
-    : allStudents;
-  const students = filtered(scopedStudents, (student) => [student.name, student.studentId, student.address]);
-  const rows = students.length ? students.map((student) => {
-    const device = state.devices.find((item) => item.id === student.deviceId);
-    const canVerify = state.role === "admin" && !student.verified;
-    return `<tr>
-      <td><span class="primary-cell">${escapeHtml(student.name)}<span class="secondary-cell">${escapeHtml(student.address)}</span></span></td>
-      <td><span class="primary-cell">${escapeHtml(student.studentId)}</span></td>
-      <td>${statusBadge(student.verified ? "verified" : "unverified")}</td>
-      <td>${device ? `<span class="primary-cell">${escapeHtml(deviceLabel(device))}<span class="secondary-cell">${statusLabel(device.status)}</span></span>` : `<span class="helper-text">No device yet</span>`}</td>
-      <td>${canVerify ? `<button class="button button-secondary button-small" data-action="verify-student" data-id="${student.id}">Verify student</button>` : student.deviceId ? `<span class="badge badge-${device?.status === "provided" ? "provided" : "matched"}">${device?.status === "provided" ? "Device provided" : "Device matched"}</span>` : `<span class="helper-text">${student.verified ? "Eligible for local match" : "Needs verification"}</span>`}</td>
-    </tr>`;
-  }).join("") : `<tr><td colspan="5"><div class="empty-state"><strong>No matching students</strong>Add a student record to get started.</div></td></tr>`;
-  const displayedRows = state.role === "student" ? students.map((student) => {
-    const device = state.devices.find((item) => item.id === student.deviceId);
-    return `<tr><td><span class="primary-cell">${escapeHtml(student.name)}<span class="secondary-cell">${escapeHtml(student.address)}</span></span></td><td><span class="primary-cell">${escapeHtml(student.studentId)}</span></td><td>${statusBadge(student.verified ? "verified" : "unverified")}</td><td>${device ? `<span class="primary-cell">${escapeHtml(deviceLabel(device))}<span class="secondary-cell">${statusLabel(device.status)}</span></span>` : `<span class="helper-text">No device yet</span>`}</td><td>${student.deviceId ? `<span class="badge badge-${device?.status === "provided" ? "provided" : "matched"}">${device?.status === "provided" ? "Device provided" : "Device matched"}</span>` : `<span class="helper-text">Waiting for a local match</span>`}</td></tr>`;
-  }).join("") : rows;
-  return `<div class="page-heading"><div><p class="heading-kicker">Learning access</p><h1>${state.role === "student" ? "My student record" : "Students"}</h1><p class="heading-description">${state.role === "student" ? "Your student ID verification and assigned device." : "Student ID records are verified before a device can be matched."}</p></div><div class="heading-actions">${state.role === "admin" ? `<button class="button button-primary" data-action="new-student"><span aria-hidden="true">＋</span> Add a student</button>` : ""}</div></div>
-  ${roleNotice()}
-  ${state.role === "admin" ? `<div class="status-callout"><span aria-hidden="true">⌑</span><span><strong>Student records:</strong> verify student IDs and match eligible students with devices. Use only fictitious records here—this browser-based demo is not a secure system for real student information.</span></div>` : ""}
-  ${state.role === "student" ? "" : `<div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input type="search" id="search-input" placeholder="Search student name or ID…" value="${escapeHtml(searchTerm)}" aria-label="Search students" /></label><span class="helper-text">${students.length} of ${state.students.length} students</span></div>`}
-  <section class="panel"><div class="table-scroll"><table class="data-table"><thead><tr><th>STUDENT</th><th>STUDENT ID</th><th>VERIFICATION</th><th>DEVICE</th><th>NEXT STEP</th></tr></thead><tbody>${displayedRows || `<tr><td colspan="5"><div class="empty-state"><strong>Student preview profile unavailable</strong>Ask an admin to set up a student profile for this demo.</div></td></tr>`}</tbody></table></div></section>`;
-}
-
-function renderPeople(type) {
-  const isDonor = type === "donors";
-  const role = isDonor ? "Donor" : "Volunteer";
-  const profile = isDonor ? previewDonor() : previewVolunteer();
-  const allPeople = [...state[type]];
-  const scopedPeople = state.role === (isDonor ? "donor" : "volunteer")
-    ? allPeople.filter((person) => person.id === profile?.id)
-    : allPeople;
-  const people = filtered(scopedPeople, (person) => [person.name, person.address, person.phone, person.email]);
-  const rows = people.length ? people.map((person) => {
-    const donatedCount = isDonor ? state.devices.filter((device) => device.donorId === person.id).length : 0;
-    const assignments = !isDonor ? state.devices.filter((device) => device.volunteerId === person.id) : [];
-    const summary = isDonor ? `${donatedCount} ${donatedCount === 1 ? "device" : "devices"} donated` : `${assignments.length} active deliveries`;
-    return `<tr><td><span class="primary-cell">${escapeHtml(person.name)}<span class="secondary-cell">${escapeHtml(person.address)}</span></span></td><td>${escapeHtml(person.phone)}<span class="secondary-cell">${escapeHtml(person.email || "No email on file")}</span></td><td><span class="location-note">⌖ ${escapeHtml(addressZip(person.address) || "ZIP not provided")}</span></td><td><span class="primary-cell">${summary}</span></td></tr>`;
-  }).join("") : `<tr><td colspan="4"><div class="empty-state"><strong>No matching ${role.toLowerCase()}s</strong>${role} records will appear here when they join the community.</div></td></tr>`;
-  const actions = isDonor
-    ? `${state.role === "admin" ? `<button class="button button-secondary" data-action="find-donor">Find returning donor</button><button class="button button-primary" data-action="new-donor"><span aria-hidden="true">＋</span> Add a donor</button>` : ""}`
-    : state.role === "admin" ? `<button class="button button-primary" data-action="new-volunteer"><span aria-hidden="true">＋</span> Add a volunteer</button>` : "";
-  return `<div class="page-heading"><div><p class="heading-kicker">The people behind the mission</p><h1>${role}s</h1><p class="heading-description">${isDonor ? "Connect donations with the neighbors who need them." : "Local volunteers help devices make the final trip to a student."}</p></div><div class="heading-actions">${actions}</div></div>${roleNotice()}
-  ${isDonor && state.role === "donor" ? `<div class="status-callout"><span aria-hidden="true">♡</span><span><strong>Your existing donor profile:</strong> this view shows your contact information and your own donation history.</span></div>` : isDonor ? `<div class="status-callout"><span aria-hidden="true">♡</span><span><strong>Returning donors:</strong> find an existing profile by phone or email before creating a new record.</span></div>` : `<div class="status-callout"><span aria-hidden="true">⌖</span><span><strong>Local handoffs:</strong> volunteers are matched to devices in their ZIP code. A volunteer can only mark a delivery complete when it is assigned to them.</span></div>`}
-  ${scopedPeople.length > 1 || state.role === "admin" ? `<div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input type="search" id="search-input" placeholder="Search ${role.toLowerCase()}s…" value="${escapeHtml(searchTerm)}" aria-label="Search ${role.toLowerCase()}s" /></label><span class="helper-text">${people.length} of ${scopedPeople.length} ${role.toLowerCase()}s</span></div>` : ""}
-  <section class="panel"><div class="table-scroll"><table class="data-table"><thead><tr><th>${role.toUpperCase()} / ADDRESS</th><th>CONTACT</th><th>LOCAL AREA</th><th>COMMUNITY IMPACT</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
 function render() {
@@ -678,49 +544,6 @@ function openNewDevice() {
   }, returningNote);
 }
 
-function openNewPerson(type) {
-  const isStudent = type === "student";
-  const title = isStudent ? "Add a student" : type === "donor" ? "Add a donor" : "Add a volunteer";
-  const fields = isStudent
-    ? `${field("name", "Student name")}${field("studentId", "Student ID", "text", { placeholder: "e.g. ST-20440" })}${field("address", "Student address (include ZIP code)", "text", { full: true, placeholder: "Street, city, state, ZIP" })}${field("verified", "Student verification", "select", { choices: ["Unverified", "Verified"] })}`
-    : `${field("name", "Full name")}${field("phone", "Phone number", "tel", { placeholder: "(555) 555-0123" })}${field("address", "Home address (include ZIP code)", "text", { full: true, placeholder: "Street, city, state, ZIP" })}${field("email", "Email", "email", { required: false, full: true })}`;
-  const submitLabel = isStudent ? "Save student" : `Save ${type}`;
-  openForm(title, isStudent ? "STUDENT RECORD" : "COMMUNITY MEMBER", fields, submitLabel, (values) => {
-    if (isStudent) {
-      const studentId = String(values.studentId).trim();
-      if (state.students.some((student) => student.studentId.toLocaleLowerCase() === studentId.toLocaleLowerCase())) {
-        throw new Error("That student ID already exists. Each student must have a unique ID.");
-      }
-      state.students.push({
-        id: nextId(),
-        name: String(values.name).trim(),
-        studentId,
-        address: String(values.address).trim(),
-        verified: values.verified === "Verified",
-        deviceId: null,
-        createdAt: Date.now(),
-      });
-      addEvent(`${String(values.name).trim()} was added to the student list.`);
-    } else {
-      const person = {
-        id: nextId(),
-        name: String(values.name).trim(),
-        phone: String(values.phone).trim(),
-        address: String(values.address).trim(),
-        email: String(values.email || "").trim().toLocaleLowerCase(),
-      };
-      const collection = type === "donor" ? state.donors : state.volunteers;
-      if (person.email && collection.some((item) => item.email?.toLocaleLowerCase() === person.email)) {
-        throw new Error(`A ${type} with that email already exists.`);
-      }
-      collection.push({ id: nextId(), ...person });
-      addEvent(`${person.name} joined as a ${type}.`);
-    }
-    saveState();
-    showToast(`${isStudent ? "Student" : type[0].toUpperCase() + type.slice(1)} saved.`);
-  });
-}
-
 function openRegistration() {
   const fields = `
     ${field("role", "I want to join as", "select", { choices: ["Student", "Donor", "Volunteer"] })}
@@ -770,27 +593,6 @@ function openRegistration() {
     saveState();
     showToast("Registration submitted. An admin must approve it before the profile is activated.");
   }, "Student registrations require an ID check. All new registrations are reviewed by an admin before joining the active community.");
-}
-
-function findReturningDonor() {
-  openForm(
-    "Welcome back",
-    "RETURNING DONOR",
-    field("contact", "Phone number or email on your profile", "text", { full: true, placeholder: "(503) 555-0142 or you@example.org" }),
-    "Find my profile",
-    (values) => {
-      const contact = String(values.contact).trim().toLocaleLowerCase();
-      const donor = state.donors.find((item) =>
-        item.phone.toLocaleLowerCase() === contact ||
-        item.phone.replace(/\D/g, "") === contact.replace(/\D/g, "") ||
-        item.email?.toLocaleLowerCase() === contact
-      );
-      if (!donor) throw new Error("No donor profile found. Ask an admin to look up or add your existing record.");
-      showToast(`Welcome back, ${donor.name}. Your profile is already on file.`);
-      window.setTimeout(() => openNewDevice(), 0);
-    },
-    "Your existing profile will be used. No new account is needed.",
-  );
 }
 
 function performAction(action, id) {
@@ -963,4 +765,6 @@ pageContent.addEventListener("input", (event) => {
   }
 });
 
-render();
+document.addEventListener("DOMContentLoaded", () => {
+  render();
+});
