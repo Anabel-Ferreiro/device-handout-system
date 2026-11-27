@@ -6,7 +6,7 @@ const STORAGE_KEY = "kindred-community-prototype-v1";
 const ROLES = {
   admin: { label: "Admin", initial: "A" },
   donor: { label: "Donor", initial: "D" },
-  executive: { label: "Executive", initial: "E" },
+  executive: { label: "Pickup Executive", initial: "P" },
   volunteer: { label: "Volunteer", initial: "V" },
   student: { label: "Student", initial: "S" },
 };
@@ -31,6 +31,13 @@ const ROLE_HOME = {
   volunteer: "overview",
   student: "overview",
 };
+const LEGACY_DEVICE_STATUSES = {
+  wiping: "approved",
+  ready: "approved",
+  matched: "approved",
+  assigned: "pickup_assigned",
+  provided: "picked_up",
+};
 
 function createInitialState() {
   const now = Date.now();
@@ -45,6 +52,11 @@ function createInitialState() {
       { id: 4, name: "Sam Taylor", address: "12 Cedar Road, Portland, OR 97205", phone: "(503) 555-0119", email: "sam@example.org" },
       { id: 5, name: "Jamie Brooks", address: "620 Alder Street, Portland, OR 97204", phone: "(503) 555-0194", email: "jamie@example.org" },
     ],
+    executives: [
+      { id: 15, name: "Ana Brooks", phone: "(503) 555-0161", locality: "North Portland", address: "14 Cedar Avenue, Portland, OR 97205" },
+      { id: 16, name: "Jordan Lee", phone: "(503) 555-0162", locality: "Central Portland", address: "206 Pine Street, Portland, OR 97205" },
+      { id: 17, name: "Riley Morgan", phone: "(503) 555-0163", locality: "East Portland", address: "83 Oak Street, Portland, OR 97204" },
+    ],
     registrations: [],
     students: [
       { id: 6, name: "Maya Johnson", studentId: "ST-20418", address: "44 North Street, Portland, OR 97205", verified: true, deviceId: 10, createdAt: now - 86400000 },
@@ -53,15 +65,15 @@ function createInitialState() {
       { id: 9, name: "Noah Davis", studentId: "ST-20438", address: "75 Birch Street, Portland, OR 97205", verified: true, deviceId: null, createdAt: now - 600000 },
     ],
     devices: [
-      { id: 10, donorId: 1, make: "Apple", model: "MacBook Air", condition: "Good", value: 450, status: "provided", studentId: 6, volunteerId: 4, createdAt: now - 86400000 * 8 },
-      { id: 11, donorId: 1, make: "Dell", model: "Latitude 5420", condition: "Good", value: 320, status: "ready", studentId: null, volunteerId: null, createdAt: now - 3600000 * 30 },
-      { id: 12, donorId: 2, make: "Lenovo", model: "ThinkPad T14", condition: "Very good", value: 390, status: "pending", studentId: null, volunteerId: null, createdAt: now - 3600000 * 5 },
-      { id: 13, donorId: 3, make: "HP", model: "ProBook 450", condition: "Fair", value: 180, status: "wiping", studentId: null, volunteerId: null, createdAt: now - 86400000 },
-      { id: 14, donorId: 2, make: "Microsoft", model: "Surface Laptop 4", condition: "Good", value: 280, status: "assigned", studentId: 7, volunteerId: 4, createdAt: now - 3600000 * 12 },
+      { id: 10, donorId: 1, make: "Apple", model: "MacBook Air", condition: "Good", value: 450, status: "picked_up", executiveId: 15, studentId: 6, volunteerId: 4, createdAt: now - 86400000 * 8 },
+      { id: 11, donorId: 1, make: "Dell", model: "Latitude 5420", condition: "Good", value: 320, status: "pickup_assigned", executiveId: 15, studentId: null, volunteerId: null, createdAt: now - 3600000 * 30 },
+      { id: 12, donorId: 2, make: "Lenovo", model: "ThinkPad T14", condition: "Very good", value: 390, status: "pending", executiveId: null, studentId: null, volunteerId: null, createdAt: now - 3600000 * 5 },
+      { id: 13, donorId: 3, make: "HP", model: "ProBook 450", condition: "Fair", value: 180, status: "approved", executiveId: null, studentId: null, volunteerId: null, createdAt: now - 86400000 },
+      { id: 14, donorId: 2, make: "Microsoft", model: "Surface Laptop 4", condition: "Good", value: 280, status: "rejected", executiveId: null, studentId: 7, volunteerId: 4, createdAt: now - 3600000 * 12 },
     ],
     events: [
-      { text: "Sam Taylor delivered a MacBook Air to Maya Johnson.", time: now - 86400000 },
-      { text: "Dell Latitude 5420 was wiped and marked ready.", time: now - 3600000 * 30 },
+      { text: "Ana Brooks picked up a MacBook Air from Olivia Chen.", time: now - 86400000 },
+      { text: "Dell Latitude 5420 was assigned to Ana Brooks for pickup.", time: now - 3600000 * 30 },
       { text: "A ThinkPad T14 was submitted by Marcus Rivera.", time: now - 3600000 * 5 },
     ],
     role: "admin",
@@ -81,7 +93,22 @@ function loadState() {
       Array.isArray(parsed.devices) &&
       Array.isArray(parsed.events)
     ) {
-      return { ...createInitialState(), ...parsed, registrations: Array.isArray(parsed.registrations) ? parsed.registrations : [] };
+      const initialState = createInitialState();
+      return {
+        ...initialState,
+        ...parsed,
+        executives: Array.isArray(parsed.executives) ? parsed.executives : initialState.executives,
+        devices: parsed.devices.map((device) => {
+          const status = LEGACY_DEVICE_STATUSES[device.status] || device.status;
+          const executiveId = device.executiveId !== undefined
+            ? device.executiveId
+            : ["pickup_assigned", "picked_up"].includes(status)
+              ? initialState.executives[0].id
+              : null;
+          return { ...device, status, executiveId };
+        }),
+        registrations: Array.isArray(parsed.registrations) ? parsed.registrations : [],
+      };
     }
   } catch (error) {
     console.error("Could not read the saved Kindred prototype records.", error);
@@ -152,6 +179,10 @@ function volunteerFor(device) {
   return state.volunteers.find((volunteer) => volunteer.id === device.volunteerId);
 }
 
+function executiveFor(device) {
+  return state.executives.find((executive) => executive.id === device.executiveId);
+}
+
 function previewStudent() {
   return state.students.find((student) => student.id === 6);
 }
@@ -164,38 +195,23 @@ function previewVolunteer() {
   return state.volunteers.find((volunteer) => volunteer.id === 4);
 }
 
-function availableStudents(device) {
+function availableExecutives(device) {
   const donor = donorFor(device);
   if (!donor) return [];
   const zip = addressZip(donor.address);
-  return state.students.filter((student) =>
-    student.verified &&
-    !student.deviceId &&
-    addressZip(student.address) &&
-    addressZip(student.address) === zip
-  );
-}
-
-function availableVolunteers(device) {
-  const donor = donorFor(device);
-  if (!donor) return [];
-  const zip = addressZip(donor.address);
-  return state.volunteers.filter((volunteer) =>
-    !state.devices.some((assigned) => assigned.volunteerId === volunteer.id && assigned.status === "assigned") &&
-    addressZip(volunteer.address) &&
-    addressZip(volunteer.address) === zip
+  return state.executives.filter((executive) =>
+    addressZip(executive.address) &&
+    addressZip(executive.address) === zip
   );
 }
 
 function statusLabel(status) {
   return ({
     pending: "Pending review",
+    approved: "Approved",
+    pickup_assigned: "Pickup assigned",
+    picked_up: "Picked up",
     rejected: "Rejected",
-    wiping: "Needs wiping",
-    ready: "Ready",
-    matched: "Student matched",
-    assigned: "Delivery assigned",
-    provided: "Provided",
   })[status] || status;
 }
 
@@ -219,8 +235,8 @@ function roleNotice() {
   if (state.role === "admin") return "";
   const messages = {
     donor: "Donor access: submit donated devices and review your existing donor profile. Only an admin can approve or reject a device.",
-    executive: "Executive access: review program activity and community outcomes. Records and approval decisions are read-only.",
-    volunteer: "Volunteer preview profile: Sam Taylor. View local device handoffs and mark your assigned deliveries as provided. Only an admin can approve or reject a device.",
+    executive: "Pickup Executive access: view assigned pickups and confirm when a device has been picked up.",
+    volunteer: "Volunteer preview profile: Sam Taylor. View community member and device information.",
     student: "Student preview profile: Maya Johnson. You can view your own student record and assigned device only.",
   };
   return `<div class="access-banner"><span aria-hidden="true">⌑</span><span>${messages[state.role]}</span></div>`;
@@ -232,9 +248,9 @@ function renderOverview() {
   if (state.role === "volunteer") return renderVolunteerOverview();
   if (state.role === "executive") return renderExecutiveOverview();
   const pending = state.devices.filter((device) => device.status === "pending").length;
-  const ready = state.devices.filter((device) => device.status === "ready").length;
-  const delivered = state.devices.filter((device) => device.status === "provided").length;
-  const inProgress = state.devices.filter((device) => ["wiping", "matched", "assigned"].includes(device.status)).length;
+  const approved = state.devices.filter((device) => device.status === "approved").length;
+  const pickupAssigned = state.devices.filter((device) => device.status === "pickup_assigned").length;
+  const pickedUp = state.devices.filter((device) => device.status === "picked_up").length;
   const reviewQueue = [...state.devices].filter((device) => device.status === "pending").slice(0, 4);
   const recentEvents = [...state.events].sort((a, b) => b.time - a.time).slice(0, 5);
   const reviewRows = reviewQueue.length
@@ -262,9 +278,9 @@ function renderOverview() {
     ${roleNotice()}
     <div class="metric-grid">
       <article class="metric-card"><div class="metric-top"><span>Devices in review</span><span class="metric-icon gold" aria-hidden="true">◷</span></div><div class="metric-value">${pending}</div><div class="metric-note">${pending ? "Awaiting admin decision" : "All submissions reviewed"}</div></article>
-      <article class="metric-card"><div class="metric-top"><span>Ready for students</span><span class="metric-icon" aria-hidden="true">▣</span></div><div class="metric-value">${ready}</div><div class="metric-note">${inProgress} more in the preparation process</div></article>
-      <article class="metric-card"><div class="metric-top"><span>Students connected</span><span class="metric-icon" aria-hidden="true">♙</span></div><div class="metric-value">${delivered}</div><div class="metric-note">${state.students.filter((student) => student.verified).length} verified student profiles</div></article>
-      <article class="metric-card"><div class="metric-top"><span>Community members</span><span class="metric-icon gold" aria-hidden="true">♡</span></div><div class="metric-value">${state.donors.length + state.volunteers.length}</div><div class="metric-note">${state.donors.length} donors · ${state.volunteers.length} volunteers</div></article>
+      <article class="metric-card"><div class="metric-top"><span>Approved for pickup</span><span class="metric-icon" aria-hidden="true">▣</span></div><div class="metric-value">${approved}</div><div class="metric-note">Waiting for a pickup executive</div></article>
+      <article class="metric-card"><div class="metric-top"><span>Pickup assigned</span><span class="metric-icon" aria-hidden="true">⌖</span></div><div class="metric-value">${pickupAssigned}</div><div class="metric-note">Pickup executives on the way</div></article>
+      <article class="metric-card"><div class="metric-top"><span>Devices picked up</span><span class="metric-icon gold" aria-hidden="true">✓</span></div><div class="metric-value">${pickedUp}</div><div class="metric-note">Completed community pickups</div></article>
     </div>
     <div class="dashboard-grid">
       <section class="panel">
@@ -278,12 +294,12 @@ function renderOverview() {
     </div>
     ${state.role === "admin" ? renderRegistrationQueue() : ""}
     <section class="panel section-spacer">
-      <div class="panel-header"><div><h2 class="panel-title">The journey to a student’s hands</h2><p class="panel-subtitle">Every donated device follows a clear, accountable path</p></div><button class="button-link" data-page-link="devices">Manage devices →</button></div>
+      <div class="panel-header"><div><h2 class="panel-title">From donation to pickup</h2><p class="panel-subtitle">Every donated device follows a clear, accountable path</p></div><button class="button-link" data-page-link="devices">Manage devices →</button></div>
       <div class="workflow-strip">
         <div class="workflow-step ${pending ? "is-current" : "is-done"}"><span class="step-number">1</span><span>Admin review</span></div>
-        <div class="workflow-step ${inProgress && !ready ? "is-current" : ready || delivered ? "is-done" : ""}"><span class="step-number">2</span><span>Secure wipe</span></div>
-        <div class="workflow-step ${ready ? "is-current" : delivered ? "is-done" : ""}"><span class="step-number">3</span><span>Local student match</span></div>
-        <div class="workflow-step ${delivered ? "is-done" : ""}"><span class="step-number">4</span><span>Volunteer delivery</span></div>
+        <div class="workflow-step ${approved ? "is-current" : pickupAssigned || pickedUp ? "is-done" : ""}"><span class="step-number">2</span><span>Approve donation</span></div>
+        <div class="workflow-step ${pickupAssigned ? "is-current" : pickedUp ? "is-done" : ""}"><span class="step-number">3</span><span>Assign pickup executive</span></div>
+        <div class="workflow-step ${pickedUp ? "is-done" : ""}"><span class="step-number">4</span><span>Confirm pickup</span></div>
       </div>
     </section>`;
 }
@@ -310,18 +326,11 @@ function filtered(items, searchFields) {
 function renderDevices() {
   const allDevices = [...state.devices].sort((a, b) => b.createdAt - a.createdAt);
   if (state.role === "executive") {
-    const statusCounts = allDevices.reduce((counts, device) => {
-      counts[device.status] = (counts[device.status] || 0) + 1;
-      return counts;
-    }, {});
-    const statuses = ["pending", "wiping", "ready", "matched", "assigned", "provided", "rejected"];
-    const rows = statuses.map((status) => `<tr><td>${statusBadge(status)}</td><td>${statusCounts[status] || 0}</td></tr>`).join("");
-    return `<div class="page-heading"><div><p class="heading-kicker">Program reporting</p><h1>Device pipeline</h1><p class="heading-description">Aggregate inventory progress, without personal donor or student records.</p></div></div>${roleNotice()}
-      <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Devices by status</h2><p class="panel-subtitle">${allDevices.length} devices across the program.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>STATUS</th><th>DEVICES</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    return renderExecutiveDevices(allDevices);
   }
   const student = previewStudent();
   const volunteerDeliveries = allDevices.filter((device) =>
-    ["assigned", "provided"].includes(device.status) && volunteerFor(device)?.id === previewVolunteer()?.id
+    ["pickup_assigned", "picked_up"].includes(device.status) && volunteerFor(device)?.id === previewVolunteer()?.id
   );
   if (state.role === "student") {
     const device = student?.deviceId ? allDevices.find((item) => item.id === student.deviceId) : null;
@@ -336,26 +345,21 @@ function renderDevices() {
   const devices = filtered(visibleDevices, (device) => {
     const donor = donorFor(device);
     const student = studentFor(device);
-    return [device.make, device.model, device.condition, donor?.name, donor?.address, student?.name];
+    const executive = executiveFor(device);
+    return [device.make, device.model, device.condition, donor?.name, donor?.address, student?.name, executive?.name, executive?.locality];
   });
   const rows = devices.length ? devices.map((device) => {
     const donor = donorFor(device);
-    const student = studentFor(device);
-    const volunteer = volunteerFor(device);
-    const studentOptions = availableStudents(device);
-    const volunteerOptions = availableVolunteers(device);
+    const executive = executiveFor(device);
+    const executiveOptions = availableExecutives(device);
     let actions = "";
     if (state.role === "admin") {
       if (device.status === "pending") actions = `<button class="button button-primary button-small" data-action="approve" data-id="${device.id}">Approve</button><button class="button button-danger button-small" data-action="reject" data-id="${device.id}">Reject</button>`;
-      else if (device.status === "wiping") actions = `<button class="button button-primary button-small" data-action="mark-ready" data-id="${device.id}">Confirm wipe</button>`;
-      else if (device.status === "ready" && studentOptions.length) actions = `<button class="button button-primary button-small" data-action="match-student" data-id="${device.id}">Match student</button>`;
-      else if (device.status === "ready") actions = `<span class="helper-text">No verified student nearby</span>`;
-      else if (device.status === "matched" && volunteerOptions.length) actions = `<button class="button button-secondary button-small" data-action="assign-volunteer" data-id="${device.id}">Assign volunteer</button>`;
-      else if (device.status === "matched") actions = `<span class="helper-text">No volunteer nearby</span>`;
-      else if (device.status === "assigned") actions = `<span class="helper-text">With ${escapeHtml(volunteer?.name || "volunteer")}</span>`;
-      else actions = `<span class="helper-text">Complete</span>`;
-    } else if (state.role === "volunteer" && device.status === "assigned" && volunteer?.id === previewVolunteer()?.id) {
-      actions = `<button class="button button-primary button-small" data-action="mark-provided" data-id="${device.id}">Mark provided</button>`;
+      else if (device.status === "approved" && executiveOptions.length) actions = `<button class="button button-primary button-small" data-action="assign-executive" data-id="${device.id}">Assign pickup</button>`;
+      else if (device.status === "approved") actions = `<span class="helper-text">No pickup executive in donor's ZIP</span>`;
+      else if (device.status === "pickup_assigned") actions = `<span class="helper-text">Assigned to ${escapeHtml(executive?.name || "pickup executive")}</span>`;
+      else if (device.status === "picked_up") actions = `<span class="helper-text">Pickup complete</span>`;
+      else actions = `<span class="helper-text">Rejected</span>`;
     } else {
       actions = `<span class="helper-text">${device.status === "pending" ? "Awaiting admin" : "—"}</span>`;
     }
@@ -363,13 +367,13 @@ function renderDevices() {
       <td><span class="primary-cell">${escapeHtml(deviceLabel(device))}<span class="secondary-cell">${escapeHtml(device.condition)} condition · $${Number(device.value).toLocaleString()}</span></span></td>
       <td>${escapeHtml(donor?.name || "Unknown")}<span class="secondary-cell">${escapeHtml(addressZip(donor?.address || "") || "Area not provided")}</span></td>
       <td>${statusBadge(device.status)}</td>
-      <td>${state.role === "donor" ? (student ? `<span class="helper-text">${device.status === "provided" ? "Device provided" : "Student matched"}</span>` : "—") : student ? `<span class="primary-cell">${escapeHtml(student.name)}<span class="secondary-cell">${escapeHtml(student.studentId)}</span></span>` : "—"}</td>
+      <td>${executive ? `<span class="primary-cell">${escapeHtml(executive.name)}<span class="secondary-cell">${escapeHtml(executive.locality)}</span></span>` : "—"}</td>
       <td><div class="table-action">${actions}</div></td>
     </tr>`;
   }).join("") : `<tr><td colspan="5"><div class="empty-state"><strong>No matching devices</strong>Try a different search or donate a device.</div></td></tr>`;
   const deliveryCards = volunteerDeliveries.length ? volunteerDeliveries.map((device) => {
     const donor = donorFor(device);
-    const student = studentFor(device);
+    const executive = executiveFor(device);
     return `<article class="delivery-card">
       <div class="delivery-card-header">
         <span class="record-icon" aria-hidden="true">▣</span>
@@ -377,21 +381,21 @@ function renderDevices() {
         ${statusBadge(device.status)}
       </div>
       <div class="delivery-details">
-        <div><span class="delivery-label">DELIVER TO</span><strong>${escapeHtml(student?.name || "Student not found")}</strong><span>${escapeHtml(student?.address || "Address unavailable")}</span></div>
-        <div><span class="delivery-label">DEVICE DETAILS</span><strong>${escapeHtml(device.make)} ${escapeHtml(device.model)}</strong><span>${escapeHtml(device.condition)} condition · ${escapeHtml(addressZip(student?.address || "") || "Local area")}</span></div>
+        <div><span class="delivery-label">DONATED BY</span><strong>${escapeHtml(donor?.name || "Donor not found")}</strong><span>${escapeHtml(donor?.address || "Address unavailable")}</span></div>
+        <div><span class="delivery-label">PICKUP EXECUTIVE</span><strong>${escapeHtml(executive?.name || "Not assigned")}</strong><span>${escapeHtml(executive?.locality || "")}</span></div>
       </div>
-      <div class="delivery-card-footer"><span class="location-note">⌖ Local match · ZIP ${escapeHtml(addressZip(student?.address || "") || "unavailable")}</span>${device.status === "assigned" ? `<button class="button button-primary button-small" data-action="mark-provided" data-id="${device.id}">Mark provided</button>` : statusBadge(device.status)}</div>
+      <div class="delivery-card-footer"><span class="location-note">⌖ Donor ZIP ${escapeHtml(addressZip(donor?.address || "") || "unavailable")}</span>${statusBadge(device.status)}</div>
     </article>`;
-  }).join("") : `<div class="panel"><div class="empty-state"><strong>No deliveries assigned yet</strong>Your assigned devices and student delivery details will appear here.</div></div>`;
+  }).join("") : `<div class="panel"><div class="empty-state"><strong>No device activity yet</strong>Devices associated with your profile will appear here.</div></div>`;
   const volunteerDeliverySection = state.role === "volunteer"
-    ? `<section class="delivery-section"><div class="panel-header"><div><h2 class="panel-title">My deliveries</h2><p class="panel-subtitle">See exactly which device to deliver and where it’s going.</p></div><span class="badge badge-assigned">${volunteerDeliveries.filter((device) => device.status === "assigned").length} assigned</span></div><div class="delivery-list">${deliveryCards}</div></section>`
+    ? `<section class="delivery-section"><div class="panel-header"><div><h2 class="panel-title">Devices linked to my profile</h2><p class="panel-subtitle">Review their pickup status and pickup executive.</p></div><span class="badge badge-pickup_assigned">${volunteerDeliveries.filter((device) => device.status === "pickup_assigned").length} pickup assigned</span></div><div class="delivery-list">${deliveryCards}</div></section>`
     : "";
   const inventoryTable = state.role === "volunteer" ? "" : `
-    <section class="panel"><div class="table-scroll"><table class="data-table"><thead><tr><th>DEVICE</th><th>DONATED BY / ZIP</th><th>STATUS</th><th>STUDENT</th><th>NEXT STEP</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
-  const title = state.role === "volunteer" ? "My deliveries" : state.role === "student" ? "My device" : state.role === "donor" ? "My donations" : "Devices";
-  const description = state.role === "volunteer" ? "Device and student details for your local deliveries." : state.role === "student" ? "Track the device matched to your student profile." : state.role === "donor" ? "Track the status of devices you have donated." : "From first donation to a student’s new learning companion.";
-  return `<div class="page-heading"><div><p class="heading-kicker">${state.role === "volunteer" ? "Your assigned handoffs" : state.role === "donor" || state.role === "student" ? "Your account" : "Community inventory"}</p><h1>${title}</h1><p class="heading-description">${description}</p></div><div class="heading-actions">${state.role === "admin" || state.role === "donor" ? `<button class="button button-primary" data-action="new-device"><span aria-hidden="true">＋</span> Donate a device</button>` : ""}</div></div>
-  ${roleNotice()}${["volunteer", "student", "donor"].includes(state.role) ? "" : `<div class="status-callout"><span aria-hidden="true">✳</span><span><strong>Local-first matching:</strong> a device is matched only to a verified student sharing the donor’s ZIP code. A volunteer in that same ZIP code can then be assigned to deliver it.</span></div>`}
+    <section class="panel"><div class="table-scroll"><table class="data-table"><thead><tr><th>DEVICE</th><th>DONATED BY / ZIP</th><th>STATUS</th><th>PICKUP EXECUTIVE</th><th>NEXT STEP</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  const title = state.role === "volunteer" ? "My devices" : state.role === "student" ? "My device" : state.role === "donor" ? "My donations" : "Devices";
+  const description = state.role === "volunteer" ? "Device records associated with your volunteer profile." : state.role === "student" ? "Track the device matched to your student profile." : state.role === "donor" ? "Track the status of devices you have donated." : "From donation review to pickup.";
+  return `<div class="page-heading"><div><p class="heading-kicker">${state.role === "volunteer" ? "Your profile activity" : state.role === "donor" || state.role === "student" ? "Your account" : "Community inventory"}</p><h1>${title}</h1><p class="heading-description">${description}</p></div><div class="heading-actions">${state.role === "admin" || state.role === "donor" ? `<button class="button button-primary" data-action="new-device"><span aria-hidden="true">＋</span> Donate a device</button>` : ""}</div></div>
+  ${roleNotice()}${["volunteer", "student", "donor"].includes(state.role) ? "" : `<div class="status-callout"><span aria-hidden="true">✳</span><span><strong>Local-first pickup:</strong> approved devices are assigned to a pickup executive in the donor’s ZIP code.</span></div>`}
   ${volunteerDeliverySection}
   ${state.role === "volunteer" ? "" : `<div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input type="search" id="search-input" placeholder="Search devices, donors, students…" value="${escapeHtml(searchTerm)}" aria-label="Search devices" /></label><span class="helper-text">${devices.length} of ${state.devices.length} devices</span></div>`}
   ${inventoryTable}`;
@@ -411,7 +415,7 @@ function render() {
     link.setAttribute("aria-hidden", String(!allowed));
     link.classList.toggle("active", link.dataset.page === currentPage);
   });
-  const delivered = state.devices.filter((device) => device.status === "provided").length;
+  const delivered = state.devices.filter((device) => device.status === "picked_up").length;
   document.getElementById("impact-delivered").textContent = String(delivered);
   document.getElementById("impact-progress-fill").style.width = `${Math.min(100, delivered * 10)}%`;
   const renderers = {
@@ -533,6 +537,7 @@ function openNewDevice() {
       condition: values.condition,
       value: Number(values.value),
       status: "pending",
+      executiveId: null,
       studentId: null,
       volunteerId: null,
       createdAt: Date.now(),
@@ -602,8 +607,8 @@ function performAction(action, id) {
   const registrationAction = action === "approve-registration" || action === "reject-registration";
   if (registrationAction && !registration) throw new Error("This registration no longer exists.");
   if (!registrationAction && action !== "verify-student" && !device) throw new Error("This device record no longer exists.");
-  if (action === "approve-registration" || action === "reject-registration" || action === "approve" || action === "reject" || action === "mark-ready" || action === "match-student" || action === "assign-volunteer" || action === "verify-student") {
-    if (state.role !== "admin") throw new Error("Only an admin can review donations or verify students.");
+  if (registrationAction || ["approve", "reject", "assign-executive", "verify-student"].includes(action)) {
+    if (state.role !== "admin") throw new Error("Only an admin can review donations, assign a pickup executive, or verify students.");
   }
   if (action === "approve-registration" || action === "reject-registration") {
     if (!registration || registration.status !== "pending") throw new Error("This registration is no longer waiting for review.");
@@ -647,63 +652,47 @@ function performAction(action, id) {
     }
   } else if (action === "approve") {
     if (device.status !== "pending") throw new Error("Only a pending donation can be approved.");
-    device.status = "wiping";
-    addEvent(`${deviceLabel(device)} was approved and is awaiting a secure wipe.`);
-    showToast("Device approved. Wipe and check it before marking it ready.");
+    device.status = "approved";
+    addEvent(`${deviceLabel(device)} was approved for pickup.`);
+    showToast("Device approved for pickup.");
   } else if (action === "reject") {
     if (device.status !== "pending") throw new Error("Only a pending donation can be rejected.");
     device.status = "rejected";
     addEvent(`${deviceLabel(device)} was rejected during admin review.`);
     showToast("Device rejected.");
-  } else if (action === "mark-ready") {
-    if (device.status !== "wiping") throw new Error("Only an approved device awaiting a wipe can be marked ready.");
-    device.status = "ready";
-    addEvent(`${deviceLabel(device)} was wiped and marked ready to use.`);
-    showToast("Device marked wiped and ready to use.");
   } else if (action === "verify-student") {
     if (!student) throw new Error("This student record no longer exists.");
     if (student.verified) throw new Error("This student is already verified.");
     student.verified = true;
     addEvent(`${student.name}'s student ID was verified by an admin.`);
     showToast("Student verification confirmed.");
-  } else if (action === "match-student") {
-    if (device.status !== "ready") throw new Error("Only a ready device can be matched.");
-    const candidates = availableStudents(device);
-    if (!candidates.length) throw new Error("No verified, unassigned student shares this donor's ZIP code.");
-    const options = candidates.map((item) => `${item.name} (${item.studentId})`).join("\n");
-    const choice = window.prompt(`Choose a verified local student:\n${options}\n\nEnter the student's ID:`, candidates[0].studentId);
-    if (!choice) return;
-    const matched = candidates.find((item) => item.studentId.toLocaleLowerCase() === choice.trim().toLocaleLowerCase());
-    if (!matched) throw new Error("Choose a student ID from the nearby verified list.");
-    matched.deviceId = device.id;
-    device.studentId = matched.id;
-    device.status = "matched";
-    addEvent(`${deviceLabel(device)} was matched with ${matched.name}.`);
-    showToast(`${matched.name} is matched with this device.`);
-  } else if (action === "assign-volunteer") {
-    if (device.status !== "matched") throw new Error("Match the device to a student before assigning a volunteer.");
-    const candidates = availableVolunteers(device);
-    if (!candidates.length) throw new Error("No available volunteer shares this donor's ZIP code.");
-    const options = candidates.map((item) => `${item.name} (${item.phone})`).join("\n");
-    const choice = window.prompt(`Choose a local volunteer:\n${options}\n\nEnter the volunteer's phone number:`, candidates[0].phone);
-    if (!choice) return;
-    const assigned = candidates.find((item) => item.phone.replace(/\D/g, "") === choice.replace(/\D/g, ""));
-    if (!assigned) throw new Error("Choose a volunteer phone number from the nearby list.");
-    device.volunteerId = assigned.id;
-    device.status = "assigned";
-    addEvent(`${assigned.name} was assigned to deliver ${deviceLabel(device)} to ${studentFor(device)?.name || "the matched student"}.`);
-    showToast(`${assigned.name} is assigned to this delivery.`);
-  } else if (action === "mark-provided") {
-    if (state.role !== "volunteer") throw new Error("Only a volunteer can confirm their assigned delivery.");
-    const volunteer = volunteerFor(device);
-    if (device.status !== "assigned" || volunteer?.id !== previewVolunteer()?.id) {
-      throw new Error("You can only confirm a delivery assigned to your volunteer profile.");
-    }
-    const student = studentFor(device);
-    if (!student || !student.verified) throw new Error("A verified student must be matched before delivery.");
-    device.status = "provided";
-    addEvent(`${volunteer.name} delivered a ${deviceLabel(device)} to ${student.name}.`);
-    showToast("Delivery marked complete. The student now has a device.");
+  } else if (action === "assign-executive") {
+    if (device.status !== "approved") throw new Error("Only an approved device can be assigned for pickup.");
+    const candidates = availableExecutives(device);
+    if (!candidates.length) throw new Error("No pickup executive shares this donor's ZIP code.");
+    openForm(
+      "Assign pickup executive",
+      "PICKUP ASSIGNMENT",
+      field("executiveName", "Pickup executive", "select", { choices: candidates.map((item) => item.name) }),
+      "Assign pickup",
+      (values) => {
+        const assigned = candidates.find((item) => item.name === values.executiveName);
+        if (!assigned) throw new Error("Choose a pickup executive from the nearby list.");
+        device.executiveId = assigned.id;
+        device.status = "pickup_assigned";
+        addEvent(`${assigned.name} was assigned to pick up ${deviceLabel(device)}.`);
+        saveState();
+        showToast(`${assigned.name} is assigned to pick up this device.`);
+      },
+    );
+    return;
+  } else if (action === "mark-picked-up") {
+    if (state.role !== "executive") throw new Error("Only a pickup executive can confirm a pickup.");
+    const executive = executiveFor(device);
+    if (device.status !== "pickup_assigned" || !executive) throw new Error("This device is not assigned to a pickup executive.");
+    device.status = "picked_up";
+    addEvent(`${executive.name} picked up ${deviceLabel(device)}.`);
+    showToast("Pickup confirmed.");
   } else {
     throw new Error("This action is not available.");
   }

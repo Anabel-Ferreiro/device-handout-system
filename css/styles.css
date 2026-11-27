@@ -232,10 +232,9 @@ h1 { margin: 0; font-size: clamp(24px, 2.7vw, 32px); font-weight: 800; letter-sp
 .badge { display: inline-flex; min-height: 21px; align-items: center; gap: 5px; padding: 2px 7px; border-radius: 20px; background: #f0f2ef; color: #66736b; font-size: 9px; font-weight: 700; white-space: nowrap; }
 .badge::before { width: 5px; height: 5px; border-radius: 50%; background: currentColor; content: ""; }
 .badge-pending { background: var(--amber-soft); color: #a67032; }
-.badge-ready, .badge-verified, .badge-delivered, .badge-approved { background: #eaf3ed; color: #4d8262; }
+.badge-approved, .badge-picked_up, .badge-verified, .badge-delivered { background: #eaf3ed; color: #4d8262; }
 .badge-rejected, .badge-unverified { background: var(--red-soft); color: #aa5c55; }
-.badge-wiping, .badge-matched, .badge-assigned { background: #eef1f5; color: #677891; }
-.badge-provided { background: #e9f3ee; color: #367958; }
+.badge-pickup_assigned { background: #eef1f5; color: #677891; }
 .badge-unmatched { background: #f1f2ef; color: #7b857f; }
 .activity-list { padding: 0 17px 7px; }
 .activity-item { display: flex; align-items: flex-start; gap: 10px; padding: 11px 0; border-top: 1px solid #f0f1ee; }

@@ -6,22 +6,22 @@ function renderDonorOverview() {
   const donor = previewDonor();
   const donations = donor ? state.devices.filter((device) => device.donorId === donor.id).sort((a, b) => b.createdAt - a.createdAt) : [];
   const inReview = donations.filter((device) => device.status === "pending").length;
-  const inProgress = donations.filter((device) => ["wiping", "ready", "matched", "assigned"].includes(device.status)).length;
-  const provided = donations.filter((device) => device.status === "provided").length;
+  const inProgress = donations.filter((device) => ["approved", "pickup_assigned"].includes(device.status)).length;
+  const pickedUp = donations.filter((device) => device.status === "picked_up").length;
   const rows = donations.length ? donations.map((device) => `<tr>
     <td><span class="primary-cell">${escapeHtml(deviceLabel(device))}<span class="secondary-cell">${escapeHtml(device.condition)} condition</span></span></td>
     <td>${statusBadge(device.status)}</td>
-    <td>${device.status === "provided" ? "Device provided" : device.status === "rejected" ? "Contact us if you have questions" : "We’ll update you as your donation progresses."}</td>
+    <td>${device.status === "picked_up" ? "Device picked up" : device.status === "rejected" ? "Contact us if you have questions" : "We’ll update you as your donation progresses."}</td>
   </tr>`).join("") : `<tr><td colspan="3"><div class="empty-state"><strong>No donations on your profile yet</strong>Use the button above to donate a device.</div></td></tr>`;
   return `<div class="page-heading"><div><p class="heading-kicker">Your community contributions</p><h1>${donor ? `Welcome, ${escapeHtml(donor.name)}.` : "Donor overview"}</h1><p class="heading-description">Follow the progress of devices you’ve donated.</p></div><div class="heading-actions"><button class="button button-primary" data-action="new-device"><span aria-hidden="true">＋</span> Donate a device</button></div></div>
     ${roleNotice()}
     <div class="metric-grid">
       <article class="metric-card"><div class="metric-top"><span>Your donations</span><span class="metric-icon" aria-hidden="true">▣</span></div><div class="metric-value">${donations.length}</div><div class="metric-note">Devices on your donor profile</div></article>
       <article class="metric-card"><div class="metric-top"><span>In review</span><span class="metric-icon gold" aria-hidden="true">◷</span></div><div class="metric-value">${inReview}</div><div class="metric-note">Waiting for admin review</div></article>
-      <article class="metric-card"><div class="metric-top"><span>In progress</span><span class="metric-icon" aria-hidden="true">↗</span></div><div class="metric-value">${inProgress}</div><div class="metric-note">Being prepared or matched</div></article>
-      <article class="metric-card"><div class="metric-top"><span>Provided to students</span><span class="metric-icon gold" aria-hidden="true">♡</span></div><div class="metric-value">${provided}</div><div class="metric-note">Your impact in the community</div></article>
+      <article class="metric-card"><div class="metric-top"><span>In progress</span><span class="metric-icon" aria-hidden="true">↗</span></div><div class="metric-value">${inProgress}</div><div class="metric-note">Approved or assigned for pickup</div></article>
+      <article class="metric-card"><div class="metric-top"><span>Picked up</span><span class="metric-icon gold" aria-hidden="true">♡</span></div><div class="metric-value">${pickedUp}</div><div class="metric-note">Your impact in the community</div></article>
     </div>
-    <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Your donated devices</h2><p class="panel-subtitle">Track each device from review to delivery.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>DEVICE</th><th>STATUS</th><th>UPDATE</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Your donated devices</h2><p class="panel-subtitle">Track each device from review to pickup.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>DEVICE</th><th>STATUS</th><th>UPDATE</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
 function findReturningDonor() {
