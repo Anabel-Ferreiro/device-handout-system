@@ -67,10 +67,32 @@ function renderPeople(type) {
   const actions = isDonor
     ? `${state.role === "admin" ? `<button class="button button-secondary" data-action="find-donor">Find returning donor</button><button class="button button-primary" data-action="new-donor"><span aria-hidden="true">＋</span> Add a donor</button>` : ""}`
     : state.role === "admin" ? `<button class="button button-primary" data-action="new-volunteer"><span aria-hidden="true">＋</span> Add a volunteer</button>` : "";
+  const pendingVolunteerRequests = state.role === "admin" && !isDonor
+    ? filtered(
+      state.registrations.filter((registration) => registration.role === "volunteer" && registration.status === "pending"),
+      (registration) => [registration.name, registration.age, registration.phone, registration.locality, registration.address],
+    )
+    : [];
+  const volunteerRequestRows = pendingVolunteerRequests.length ? pendingVolunteerRequests.map((registration) => `
+    <div class="activity-item">
+      <span class="activity-marker" aria-hidden="true">♧</span>
+      <div class="activity-copy">
+        <p><strong>${escapeHtml(registration.name)}</strong> · age ${escapeHtml(registration.age ?? "Age not provided")} · ${escapeHtml(registration.phone)}</p>
+        <div class="activity-time">${escapeHtml(registration.locality || "Locality not provided")} · ${escapeHtml(registration.address)} · ${registration.idVerificationAgreed ? "ID verification consent received" : "Consent not recorded"}</div>
+      </div>
+      <div class="table-action">
+        <button class="button button-primary button-small" data-action="approve-registration" data-id="${registration.id}">Approve</button>
+        <button class="button button-danger button-small" data-action="reject-registration" data-id="${registration.id}">Reject</button>
+      </div>
+    </div>`).join("") : `<div class="empty-state">No volunteer requests are waiting for review.</div>`;
+  const volunteerRequestsSection = state.role === "admin" && !isDonor
+    ? `<section class="panel section-spacer"><div class="panel-header"><div><h2 class="panel-title">Volunteer requests</h2><p class="panel-subtitle">Review age, contact details, locality, and ID verification consent.</p></div><span class="badge badge-pending">${pendingVolunteerRequests.length} pending</span></div><div class="activity-list">${volunteerRequestRows}</div></section>`
+    : "";
   return `<div class="page-heading"><div><p class="heading-kicker">The people behind the mission</p><h1>${role}s</h1><p class="heading-description">${isDonor ? "Connect donations with the neighbors who need them." : "Local volunteers help devices make the final trip to a student."}</p></div><div class="heading-actions">${actions}</div></div>${roleNotice()}
   ${isDonor && state.role === "donor" ? `<div class="status-callout"><span aria-hidden="true">♡</span><span><strong>Your existing donor profile:</strong> this view shows your contact information and your own donation history.</span></div>` : isDonor ? `<div class="status-callout"><span aria-hidden="true">♡</span><span><strong>Returning donors:</strong> find an existing profile by phone or email before creating a new record.</span></div>` : `<div class="status-callout"><span aria-hidden="true">⌖</span><span><strong>Pickup assignments:</strong> approved devices are assigned to pickup executives who share the donor’s ZIP code.</span></div>`}
   ${scopedPeople.length > 1 || state.role === "admin" ? `<div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input type="search" id="search-input" placeholder="Search ${role.toLowerCase()}s…" value="${escapeHtml(searchTerm)}" aria-label="Search ${role.toLowerCase()}s" /></label><span class="helper-text">${people.length} of ${scopedPeople.length} ${role.toLowerCase()}s</span></div>` : ""}
-  <section class="panel"><div class="table-scroll"><table class="data-table"><thead><tr><th>${role.toUpperCase()} / ADDRESS</th><th>CONTACT</th><th>LOCAL AREA</th><th>COMMUNITY IMPACT</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  <section class="panel"><div class="table-scroll"><table class="data-table"><thead><tr><th>${role.toUpperCase()} / ADDRESS</th><th>CONTACT</th><th>LOCAL AREA</th><th>COMMUNITY IMPACT</th></tr></thead><tbody>${rows}</tbody></table></div></section>
+  ${volunteerRequestsSection}`;
 }
 
 function openNewPerson(type) {

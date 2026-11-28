@@ -725,7 +725,10 @@ document.addEventListener("click", (event) => {
     else if (action === "new-student") openNewPerson("student");
     else if (action === "new-donor") openNewPerson("donor");
     else if (action === "new-volunteer") openNewPerson("volunteer");
-    else if (action === "register") openRegistration();
+    else if (action === "register") {
+      if (state.role === "volunteer") openVolunteerJoinForm();
+      else openRegistration();
+    }
     else if (action === "find-donor") findReturningDonor();
     else performAction(action, Number(target.dataset.id));
   } catch (error) {
