@@ -44,3 +44,126 @@ function findReturningDonor() {
     "Your existing profile will be used. No new account is needed.",
   );
 }
+
+function openDonorRegistration() {
+  const form = document.getElementById("record-form");
+  const dialog = document.getElementById("form-dialog");
+  const fields = document.getElementById("form-fields");
+  const title = document.getElementById("dialog-title");
+  const eyebrow = document.getElementById("dialog-eyebrow");
+  const note = document.getElementById("form-note");
+  const submit = document.getElementById("form-submit");
+  let donorName = "";
+  let step = 1;
+
+  function renderStep() {
+    title.textContent = "Donor registration";
+    eyebrow.textContent = `STEP ${step} OF 2 · ${step === 1 ? "PERSONAL DETAILS" : "CONTACT DETAILS"}`;
+    note.textContent = step === 1
+      ? "Start with your name. Your contact details are collected on the next step."
+      : "We need your phone, email, and address to coordinate donation pickups.";
+    submit.innerHTML = `${step === 1 ? "Continue" : "Submit registration"} <span aria-hidden="true">→</span>`;
+    fields.innerHTML = step === 1
+      ? field("donorName", "Full name")
+      : `${field("donorPhone", "Phone number", "tel", { placeholder: "(555) 555-0123" })}
+        ${field("donorEmail", "Email address", "email", { full: true })}
+        ${field("donorAddress", "Street address", "text", { full: true, placeholder: "Street, city, state" })}
+        ${field("donorZip", "5-digit ZIP code", "text", { placeholder: "97205", maxLength: 5 })}
+        <div class="field full-width"><button class="button button-quiet" id="donor-registration-back" type="button">← Back</button></div>`;
+
+    if (step === 2) {
+      document.getElementById("field-donorPhone").addEventListener("input", (event) => {
+        event.currentTarget.setCustomValidity("");
+      });
+      const zipInput = document.getElementById("field-donorZip");
+      zipInput.inputMode = "numeric";
+      zipInput.pattern = "[0-9]{5}";
+      zipInput.title = "Enter a 5-digit ZIP code.";
+      document.getElementById("donor-registration-back").addEventListener("click", () => {
+        step = 1;
+        renderStep();
+      });
+    }
+  }
+
+  renderStep();
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+
+    const values = Object.fromEntries(new FormData(form).entries());
+    if (step === 1) {
+      donorName = String(values.donorName).trim();
+      step = 2;
+      renderStep();
+      return;
+    }
+
+    const phone = String(values.donorPhone).trim();
+    const phoneDigits = phone.replace(/\D/g, "");
+    const email = String(values.donorEmail).trim().toLocaleLowerCase();
+    const streetAddress = String(values.donorAddress).trim();
+    const zip = String(values.donorZip).trim();
+
+    if (!/^(?:\d{10}|1\d{10})$/.test(phoneDigits)) {
+      document.getElementById("field-donorPhone").setCustomValidity("Enter a valid 10-digit phone number.");
+      document.getElementById("field-donorPhone").reportValidity();
+      return;
+    }
+    if (!/^\d{5}$/.test(zip)) {
+      document.getElementById("field-donorZip").setCustomValidity("Enter a 5-digit ZIP code.");
+      document.getElementById("field-donorZip").reportValidity();
+      return;
+    }
+
+    const address = `${streetAddress}, ${zip}`;
+    const returningDonor = state.donors.find((donor) =>
+      donor.phone.replace(/\D/g, "") === phoneDigits ||
+      donor.email?.toLocaleLowerCase() === email
+    );
+    if (returningDonor) {
+      dialog.close();
+      showToast(`Welcome back, ${returningDonor.name}. Your existing donor profile is already on file.`);
+      return;
+    }
+
+    const duplicatePending = state.registrations.some((registration) =>
+      registration.status === "pending" &&
+      registration.role === "donor" &&
+      (registration.email?.toLocaleLowerCase() === email ||
+        registration.phone.replace(/\D/g, "") === phoneDigits)
+    );
+    if (duplicatePending) {
+      showToast("A registration with that contact information is already waiting for admin review.", true);
+      return;
+    }
+
+    state.registrations.push({
+      id: nextId(),
+      role: "donor",
+      name: donorName,
+      phone,
+      email,
+      address,
+      studentId: "",
+      status: "pending",
+      createdAt: Date.now(),
+    });
+    addEvent(`${donorName} registered as a donor; admin review is required.`);
+    saveState();
+    dialog.close();
+    render();
+    showToast("Registration submitted. An admin must approve it before the profile is activated.");
+  };
+}
+
+const openStandardRegistration = window.openRegistration;
+window.openRegistration = function openRegistrationForDonors() {
+  openStandardRegistration();
+  const roleField = document.getElementById("field-role");
+  if (!roleField) return;
+
+  roleField.addEventListener("change", () => {
+    if (roleField.value.toLocaleLowerCase() === "donor") openDonorRegistration();
+  });
+};
