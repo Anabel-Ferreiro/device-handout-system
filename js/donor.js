@@ -21,7 +21,7 @@ function renderDonorOverview() {
       <article class="metric-card"><div class="metric-top"><span>In progress</span><span class="metric-icon" aria-hidden="true">↗</span></div><div class="metric-value">${inProgress}</div><div class="metric-note">Approved or assigned for pickup</div></article>
       <article class="metric-card"><div class="metric-top"><span>Picked up</span><span class="metric-icon gold" aria-hidden="true">♡</span></div><div class="metric-value">${pickedUp}</div><div class="metric-note">Your impact in the community</div></article>
     </div>
-    <section class="panel"><div class="panel-header"><div><h2 class="panel-title">Your donated devices</h2><p class="panel-subtitle">Track each device from review to pickup.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>DEVICE</th><th>STATUS</th><th>UPDATE</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+    <section class="panel"><div class="panel-header"><div><h2 class="panel-title">My donations</h2><p class="panel-subtitle">Track each device from review to pickup.</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>DEVICE</th><th>STATUS</th><th>UPDATE</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
 function findReturningDonor() {
@@ -166,4 +166,62 @@ window.openRegistration = function openRegistrationForDonors() {
   roleField.addEventListener("change", () => {
     if (roleField.value.toLocaleLowerCase() === "donor") openDonorRegistration();
   });
+};
+
+function openDonorDeviceForm() {
+  const fields = `
+    ${field("donorLookup", "Your existing phone number or email", "text", { full: true, placeholder: "Enter contact details on your donor profile" })}
+    <div class="field full-width"><div class="helper-text">Device details</div></div>
+    ${field("make", "Device make", "text", { placeholder: "e.g. Lenovo" })}
+    ${field("model", "Model", "text", { placeholder: "e.g. ThinkPad T14" })}
+    ${field("condition", "Condition", "select", { choices: ["Excellent", "Very good", "Good", "Fair"] })}
+    ${field("value", "Estimated value ($)", "number", { min: 0, step: "0.01" })}
+  `;
+
+  openForm("Donate a device", "COMMUNITY DONATION", fields, "Submit for review", (values) => {
+    const lookup = String(values.donorLookup).trim().toLocaleLowerCase();
+    const donor = state.donors.find((item) =>
+      item.phone.toLocaleLowerCase() === lookup ||
+      item.phone.replace(/\D/g, "") === lookup.replace(/\D/g, "") ||
+      item.email?.toLocaleLowerCase() === lookup
+    );
+    if (!donor) {
+      throw new Error("No existing donor profile matches that phone number or email. Ask an admin to add your profile; this submission won't create a duplicate.");
+    }
+
+    const model = String(values.model).trim();
+    if (!model) throw new Error("Enter the device model before submitting.");
+
+    const value = Number(values.value);
+    if (!Number.isFinite(value) || value < 0) {
+      throw new Error("Estimated value must be zero or greater.");
+    }
+
+    const device = {
+      id: nextId(),
+      donorId: donor.id,
+      make: String(values.make).trim(),
+      model,
+      condition: values.condition,
+      value,
+      status: "pending",
+      executiveId: null,
+      studentId: null,
+      volunteerId: null,
+      createdAt: Date.now(),
+    };
+    state.devices.push(device);
+    addEvent(`${deviceLabel(device)} was submitted by ${donor.name}.`);
+    saveState();
+    showToast("Donation submitted for admin review.");
+  }, "New submissions start as Pending and require admin review.");
+}
+
+const openStandardNewDevice = window.openNewDevice;
+window.openNewDevice = function openNewDeviceForDonors() {
+  if (state.role === "donor") {
+    openDonorDeviceForm();
+    return;
+  }
+  openStandardNewDevice();
 };
