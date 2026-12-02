@@ -617,6 +617,7 @@ function performAction(action, id) {
       addEvent(`${registration.name}'s ${registration.role} registration was rejected by an admin.`);
       showToast("Registration rejected.");
     } else {
+      let approvedDonorId;
       if (registration.role === "student") {
         if (state.students.some((item) => item.studentId.toLocaleLowerCase() === registration.studentId.toLocaleLowerCase())) {
           throw new Error("A student profile with that ID already exists.");
@@ -637,18 +638,24 @@ function performAction(action, id) {
           item.phone.replace(/\D/g, "") === registration.phone.replace(/\D/g, "")
         );
         if (!duplicate) {
-          collection.push({
+          const profile = {
             id: nextId(),
             name: registration.name,
             address: registration.address,
             phone: registration.phone,
             email: registration.email,
-          });
+          };
+          collection.push(profile);
+          if (registration.role === "donor") approvedDonorId = profile.id;
+        } else if (registration.role === "donor") {
+          approvedDonorId = duplicate.id;
         }
       }
       registration.status = "approved";
       addEvent(`${registration.name}'s ${registration.role} registration was approved by an admin.`);
-      showToast(`${registration.name}'s ${registration.role} profile is now active.`);
+      showToast(registration.role === "donor"
+        ? `${registration.name}'s donor profile is now active. Donor ID: ${approvedDonorId}`
+        : `${registration.name}'s ${registration.role} profile is now active.`);
     }
   } else if (action === "approve") {
     if (device.status !== "pending") throw new Error("Only a pending donation can be approved.");
