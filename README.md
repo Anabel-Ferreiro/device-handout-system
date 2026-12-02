@@ -18,7 +18,7 @@ Device status flow: Pending → Approved → Pickup assigned → Picked up (or R
 1. Open the live site (link below).
 2. Use the role menu in the top bar to switch between Admin, Donor, Pickup Executive, and Volunteer.
 3. Sample donors, devices, pickup executives, and volunteers are preloaded.
-4. Sample returning donor: [email] / donor ID [ID]
+4. Sample returning donor: [olivia@example.org] / donor ID [1]
 5. To reset the sample data, clear this site's local storage in your browser.
 
 ## Data and simulations
