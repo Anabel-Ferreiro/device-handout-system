@@ -2,6 +2,16 @@
 
 "use strict";
 
+let signedInDonorId = null;
+const defaultPreviewDonor = window.previewDonor;
+window.previewDonor = function previewSignedInDonor() {
+  if (state.role === "donor" && signedInDonorId !== null) {
+    const donor = state.donors.find((item) => item.id === signedInDonorId);
+    if (donor) return donor;
+  }
+  return defaultPreviewDonor();
+};
+
 function renderDonorOverview() {
   const donor = previewDonor();
   const donations = donor ? state.devices.filter((device) => device.donorId === donor.id).sort((a, b) => b.createdAt - a.createdAt) : [];
@@ -13,7 +23,7 @@ function renderDonorOverview() {
     <td>${statusBadge(device.status)}</td>
     <td>${device.status === "picked_up" ? "Device picked up" : device.status === "rejected" ? "Contact us if you have questions" : "We’ll update you as your donation progresses."}</td>
   </tr>`).join("") : `<tr><td colspan="3"><div class="empty-state"><strong>No donations on your profile yet</strong>Use the button above to donate a device.</div></td></tr>`;
-  return `<div class="page-heading"><div><p class="heading-kicker">Your community contributions</p><h1>${donor ? `Welcome, ${escapeHtml(donor.name)}.` : "Donor overview"}</h1><p class="heading-description">Follow the progress of devices you’ve donated.</p></div><div class="heading-actions"><button class="button button-primary" data-action="new-device"><span aria-hidden="true">＋</span> Donate a device</button></div></div>
+  return `<div class="page-heading"><div><p class="heading-kicker">Your community contributions</p><h1>${donor ? `Welcome, ${escapeHtml(donor.name)}.` : "Donor overview"}</h1><p class="heading-description">Follow the progress of devices you’ve donated.${donor ? ` Your donor ID is ${escapeHtml(donor.id)}.` : ""}</p></div><div class="heading-actions"><button class="button button-secondary" data-action="find-donor">Returning donor sign in</button><button class="button button-primary" data-action="new-device"><span aria-hidden="true">＋</span> Donate a device</button></div></div>
     ${roleNotice()}
     <div class="metric-grid">
       <article class="metric-card"><div class="metric-top"><span>Your donations</span><span class="metric-icon" aria-hidden="true">▣</span></div><div class="metric-value">${donations.length}</div><div class="metric-note">Devices on your donor profile</div></article>
@@ -28,20 +38,21 @@ function findReturningDonor() {
   openForm(
     "Welcome back",
     "RETURNING DONOR",
-    field("contact", "Phone number or email on your profile", "text", { full: true, placeholder: "(503) 555-0142 or you@example.org" }),
-    "Find my profile",
+    `${field("email", "Email address", "email", { full: true, placeholder: "you@example.org" })}
+    ${field("donorId", "Donor ID", "number", { min: 1, step: 1, placeholder: "e.g. 1" })}`,
+    "Sign in",
     (values) => {
-      const contact = String(values.contact).trim().toLocaleLowerCase();
+      const email = String(values.email).trim().toLocaleLowerCase();
+      const donorId = Number(values.donorId);
       const donor = state.donors.find((item) =>
-        item.phone.toLocaleLowerCase() === contact ||
-        item.phone.replace(/\D/g, "") === contact.replace(/\D/g, "") ||
-        item.email?.toLocaleLowerCase() === contact
+        item.id === donorId && item.email?.toLocaleLowerCase() === email
       );
-      if (!donor) throw new Error("No donor profile found. Ask an admin to look up or add your existing record.");
-      showToast(`Welcome back, ${donor.name}. Your profile is already on file.`);
-      window.setTimeout(() => openNewDevice(), 0);
+      if (!donor) throw new Error("We couldn't match that email and donor ID to a profile.");
+      signedInDonorId = donor.id;
+      showToast(`Welcome back, ${donor.name}. You're signed in.`);
+      if (state.role !== "donor") window.setTimeout(() => openNewDevice(), 0);
     },
-    "Your existing profile will be used. No new account is needed.",
+    "Enter your registered email and numeric donor ID. Ask an admin if you don't know your ID; no password is used.",
   );
 }
 
@@ -169,8 +180,11 @@ window.openRegistration = function openRegistrationForDonors() {
 };
 
 function openDonorDeviceForm() {
+  const signedInDonor = signedInDonorId === null
+    ? null
+    : state.donors.find((item) => item.id === signedInDonorId) || null;
   const fields = `
-    ${field("donorLookup", "Your existing phone number or email", "text", { full: true, placeholder: "Enter contact details on your donor profile" })}
+    ${signedInDonor ? "" : field("donorLookup", "Your existing phone number or email", "text", { full: true, placeholder: "Enter contact details on your donor profile" })}
     <div class="field full-width"><div class="helper-text">Device details</div></div>
     ${field("make", "Device make", "text", { placeholder: "e.g. Lenovo" })}
     ${field("model", "Model", "text", { placeholder: "e.g. ThinkPad T14" })}
@@ -179,8 +193,8 @@ function openDonorDeviceForm() {
   `;
 
   openForm("Donate a device", "COMMUNITY DONATION", fields, "Submit for review", (values) => {
-    const lookup = String(values.donorLookup).trim().toLocaleLowerCase();
-    const donor = state.donors.find((item) =>
+    const lookup = String(values.donorLookup || "").trim().toLocaleLowerCase();
+    const donor = signedInDonor || state.donors.find((item) =>
       item.phone.toLocaleLowerCase() === lookup ||
       item.phone.replace(/\D/g, "") === lookup.replace(/\D/g, "") ||
       item.email?.toLocaleLowerCase() === lookup
@@ -214,7 +228,9 @@ function openDonorDeviceForm() {
     addEvent(`${deviceLabel(device)} was submitted by ${donor.name}.`);
     saveState();
     showToast("Donation submitted for admin review.");
-  }, "New submissions start as Pending and require admin review.");
+  }, signedInDonor
+    ? "Your signed-in donor profile will be used. New submissions start as Pending and require admin review."
+    : "New submissions start as Pending and require admin review.");
 }
 
 const openStandardNewDevice = window.openNewDevice;
