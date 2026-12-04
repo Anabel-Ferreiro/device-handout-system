@@ -3,7 +3,10 @@
 "use strict";
 
 function renderExecutiveOverview() {
-  const pickups = state.devices.filter((device) => ["pickup_assigned", "picked_up"].includes(device.status));
+  const previewExec = previewExecutive();
+  const pickups = state.devices.filter((device) =>
+    ["pickup_assigned", "picked_up"].includes(device.status) && device.executiveId === previewExec?.id
+  );
   const assigned = pickups.filter((device) => device.status === "pickup_assigned");
   const pickedUp = pickups.filter((device) => device.status === "picked_up");
   const nextPickup = assigned[0];
@@ -20,7 +23,10 @@ function renderExecutiveOverview() {
 }
 
 function renderExecutiveDevices(allDevices) {
-  const pickups = allDevices.filter((device) => ["pickup_assigned", "picked_up"].includes(device.status));
+  const previewExec = previewExecutive();
+  const pickups = allDevices.filter((device) =>
+    ["pickup_assigned", "picked_up"].includes(device.status) && device.executiveId === previewExec?.id
+  );
   const rows = pickups.length ? pickups.map((device) => {
     const donor = donorFor(device);
     const executive = executiveFor(device);
