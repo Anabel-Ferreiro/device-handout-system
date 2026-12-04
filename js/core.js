@@ -223,12 +223,9 @@ function verifiedStudentsInZip(device) {
 
 function approvedVolunteersInZip(device) {
   const student = studentFor(device);
-  const zip = addressZip(student?.address || "") || addressZip(donorFor(device)?.address || "");
-  return [...state.volunteers].sort((left, right) => {
-    const leftLocal = addressZip(left.address) === zip ? 0 : 1;
-    const rightLocal = addressZip(right.address) === zip ? 0 : 1;
-    return leftLocal - rightLocal;
-  });
+  const zip = addressZip(student?.address || "");
+  if (!zip) return [];
+  return state.volunteers.filter((volunteer) => addressZip(volunteer.address) === zip);
 }
 
 function statusLabel(status) {
@@ -398,9 +395,10 @@ function renderDevices() {
           : `<span class="helper-text">No verified student in donor's ZIP</span>`;
       } else if (device.status === "matched") {
         const volunteers = approvedVolunteersInZip(device);
+        const studentZip = addressZip(studentFor(device)?.address || "");
         actions = volunteers.length
           ? `<button class="button button-primary button-small" data-action="assign-volunteer" data-id="${device.id}">Assign volunteer</button>`
-          : `<span class="helper-text">No approved volunteers available</span>`;
+          : `<span class="helper-text">No approved volunteer in student ZIP ${escapeHtml(studentZip || "missing")}. Try again after a nearby volunteer joins.</span>`;
       } else if (device.status === "delivered") actions = `<span class="helper-text">Delivery complete</span>`;
       else actions = `<span class="helper-text">Rejected</span>`;
     } else if (state.role === "volunteer") {
@@ -786,24 +784,27 @@ function performAction(action, id) {
   } else if (action === "assign-volunteer") {
     if (state.role !== "admin") throw new Error("Only an admin can assign a delivery volunteer.");
     if (device.status !== "matched") throw new Error("Only a matched device can be assigned for delivery.");
+    const student = studentFor(device);
+    const studentZip = addressZip(student?.address || "");
+    if (!studentZip) throw new Error("The matched student has no ZIP code. Try again after correcting the student address.");
     const candidates = approvedVolunteersInZip(device);
-    if (!candidates.length) throw new Error("No approved volunteers are available.");
-    const studentZip = addressZip(studentFor(device)?.address || "");
+    if (!candidates.length) throw new Error(`No approved volunteer has the student's ZIP ${studentZip}. Try again after a matching volunteer joins.`);
     openForm(
       "Assign delivery volunteer",
       "DELIVERY ASSIGNMENT",
-      field("volunteerName", "Approved volunteer", "select", { choices: ["Select an approved volunteer", ...candidates.map((item) => `${item.name}${addressZip(item.address) === studentZip ? ` · Same ZIP ${studentZip}` : ` · ZIP ${addressZip(item.address) || "N/A"}`}`)] }),
+      field("volunteerName", "Approved volunteer", "select", { choices: ["Select an approved volunteer", ...candidates.map((item) => `${item.name} · Same ZIP ${studentZip}`)] }),
       "Assign volunteer",
       (values) => {
-        if (values.volunteerName === "Select an approved volunteer") throw new Error("Select an approved volunteer before assigning this delivery.");
+        if (values.volunteerName === "Select an approved volunteer") throw new Error("Select an approved volunteer before assigning this delivery. Please try again.");
         const assigned = candidates.find((item) => values.volunteerName.startsWith(item.name));
-        if (!assigned) throw new Error("Choose an approved volunteer from the list.");
+        if (!assigned) throw new Error("That volunteer is unavailable. Please try again.");
+        if (addressZip(assigned.address) !== studentZip) throw new Error(`ZIP mismatch: the volunteer must be in ${studentZip}. Choose a matching volunteer and try again.`);
         device.volunteerId = assigned.id;
-        addEvent(`${assigned.name} was assigned to deliver ${deviceLabel(device)}.`);
+        addEvent(`${assigned.name} was assigned to deliver ${deviceLabel(device)} to ${student.name}.`);
         saveState();
-        showToast(`${assigned.name} is assigned to deliver this device.`);
+        showToast(`${assigned.name} is assigned to deliver this device in ZIP ${studentZip}.`);
       },
-      `Approved volunteers are listed; volunteers in the matched student's ZIP (${studentZip || "ZIP unavailable"}) are prioritized. A delivery volunteer must be selected.`,
+      `Only approved volunteers in the matched student's ZIP (${studentZip}) are shown. A delivery volunteer must be selected.`,
     );
     return;
   } else if (action === "mark-delivered") {
